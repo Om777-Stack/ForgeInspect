@@ -1,0 +1,22 @@
+# dataset (download NEU-DET separately, see README)
+IMAGES/
+ANNOTATIONS/
+yolo_dataset/
+held_out_test/
+
+# training output (selected results are copied to results/)
+runs/
+
+# pretrained base weights
+yolov8*.pt
+yolo26*.pt
+
+# python and editor files
+__pycache__/
+.ipynb_checkpoints/
+.vs/
+.env
+
+# large files from other projects
+*.onnx
+checkpoint.pth
