@@ -2,7 +2,7 @@
 
 A YOLOv8 object detector for hot-rolled steel surface defects. It finds and labels six defect types on the NEU-DET dataset: crazing, inclusion, patches, pitted surface, rolled-in scale and scratches.
 
-This repo holds the training and evaluation pipeline, the trained weights, the exact data split and the results. A web dashboard around the model (inspection logs, defect analytics, PDF reports) is being rebuilt and is not part of this repo yet.
+This repo holds the training and evaluation pipeline, the trained weights, the exact data split and the results. It also holds a live webcam app and a detailed-analysis tool. A web dashboard around the model (inspection logs, defect analytics, PDF reports) is being rebuilt and is not part of this repo yet.
 
 ![Validation predictions](results/train-8/val_batch0_pred.jpg)
 
@@ -15,7 +15,7 @@ Released model: `weights/best.pt` (YOLOv8s, 11.1M parameters, 22.5 MB). Numbers 
 | Validation | 370 | 900 | 0.704 | 0.694 | 0.726 | 0.378 |
 | Held-out test | 30 | 53 | 0.800 | 0.597 | 0.771 | 0.468 |
 
-The held-out images were never used for training or for choosing the checkpoint. There are only 30 of them, so treat that row as a rough check, not a stronger result than the validation row.
+The held-out images were never used for training or for choosing the checkpoint. There are only 30 of them, so the held-out row is a rough check and carries less weight than the validation row.
 
 Speed on an RTX 3050 6GB laptop GPU: about 14 to 15 ms of model inference per image, about 18 ms end to end (batch of 8 during validation, 640 px input).
 
@@ -51,7 +51,69 @@ Scratches has 3 instances and crazing has 6, so those two rows say very little. 
 - **Boxes are loose.** mAP50 is 0.726 but mAP50-95 is 0.378, so the detector finds most defects but does not localise them tightly.
 - **The validation set picked the checkpoint.** Early stopping and best-epoch selection used it, so the validation score is slightly optimistic. Only the held-out set is untouched.
 - **One run per configuration.** No repeated seeds and no cross-validation, so I have no estimate of run-to-run variation.
-- **It does not transfer to real-world photos.** I tried three stock photos of heavily scratched metal. At confidence 0.25 the model detected nothing. At confidence 0.05 it produced a few boxes near the image edges, all labelled "patches", none "scratches". Three images is an observation, not a measurement. My guess is that NEU-DET scratches are isolated lines on a clean background, while dense real scratching looks more like the "patches" texture, and that augmenting the same lab images cannot fix that. Testing this needs labelled real-world images.
+- **It does not transfer to real-world photos.** I tried three stock photos of heavily scratched metal. At confidence 0.25 the model detected nothing. At confidence 0.05 it produced a few boxes near the image edges, all labelled "patches", none "scratches". Three images are too few to measure anything. My guess is that NEU-DET scratches are isolated lines on a clean background, while dense real scratching looks more like the "patches" texture, and that augmenting the same lab images cannot fix that. Testing this needs labelled real-world images.
+
+## Live webcam app
+
+`forgeinspect_app.py` runs the detector on a webcam feed in a desktop window built with customtkinter. It has three modes:
+
+- **Capture:** P captures a frame, S saves it, R retakes it.
+- **Video:** record a clip or analyse an existing video file.
+- **Live:** detect on the live feed without saving anything.
+
+You can drag a rectangle on the video to set the inspection zone. A small steel / not-steel classifier (the "gate") switches detection off when no steel plate is in view. When a saved capture contains defects, the app writes a one-page report as PNG and PDF.
+
+Setup on Windows, the only system I tested:
+
+```
+pip install -r requirements.txt
+mkdir runs\detect\train-real2\weights
+mkdir runs\classify\gate\weights
+copy weights\real2_best.pt runs\detect\train-real2\weights\best.pt
+copy weights\gate_best.pt runs\classify\gate\weights\best.pt
+python forgeinspect_app.py
+```
+
+The app loads its weights from those two `runs\...` paths (`MODEL_PATH` and the path inside `PlateGate`), so the commands copy them there. Camera 1 is the USB webcam on my laptop. Pick yours in the camera dropdown.
+
+## Real-photo fine-tune (train-real2)
+
+train-8 learned from NEU-DET alone, and it drew defect boxes on almost any object under the camera. For train-real2 I started from train-8 and added my own webcam photos: 152 steel photos (80 labelled, 1,675 boxes) and about 200 photos of other objects, used as background images with empty label files. Settings: AdamW, lr0 0.001, batch 4, up to 80 epochs with early stopping (patience 20).
+
+| Check | train-8 | train-real2 |
+| ----- | ------- | ----------- |
+| NEU-DET validation mAP50 | 0.726 | 0.706 |
+| Mixed validation (NEU-DET + my photos) mAP50 | not run | 0.527 |
+| Boxes on 42 fresh non-steel photos, conf 0.25 | not measured on this set | 4 of 22 photos (18.2%) with LED off, 7 of 20 (35.0%) with LED on |
+
+Keep these limits in mind when you read the table:
+
+- I took all 42 test photos with one webcam, so the sample is small. The LED-on false boxes were all labelled "scratches".
+- The earlier 94% figure for train-8 came from a different set of non-steel photos, so the two numbers cannot be compared.
+- I have not measured recall on real steel yet. A higher confidence threshold hides false boxes and can hide real scratches too.
+- My photos stay out of this repo.
+
+## Detailed analysis
+
+After a capture, the app can run a slower analysis on that one frame in the background. The code lives in `detail_analysis.py` and `detail_ui.py`, and `python run_detail.py` starts the app with it switched on. Two parts work together:
+
+- **Model passes.** The model runs 12 passes over the frame: 4 versions of the picture (original, contrast-enhanced, brighter, darker) at full frame, plus 4 overlapping tiles of the original and the contrast-enhanced version. Low-confidence boxes from all passes merge into one box per defect. A box is "sure" when its confidence reaches 0.30 or when 3 passes agree. Every other box is "possible".
+- **Image filters.** Small dark blobs become pit candidates, long thin lines become scratch candidates, and a warm-coloured stain (rust or brown) becomes one big patch block. A filter box that overlaps a model box of the same class is marked AI+CV.
+
+The preview draws pits in dark red, scratches in pink and the patch in green, with the counts in a header line. The app saves the preview as a PNG and the boxes as a CSV in `demo_captures/detailed/`.
+
+![Detailed analysis on six webcam frames, filters only](docs/example_new_style.jpg)
+
+What to keep in mind:
+
+- I have no ground truth for these boxes, and the header says "unverified".
+- I tuned the filter thresholds on 7 webcam images. The examples on this page show the filters with the model switched off.
+- The patch filter finds warm-coloured stains. Grey or dark patches depend on the model alone.
+- On scratched bright metal, the pit filter also boxes surface texture. The Sensitivity setting (Low, Normal, High) in the app scales the filter thresholds.
+- Scratch boxes are upright rectangles, so a diagonal scratch gets a loose box. A white centre line shows where the scratch runs.
+- I have not timed the model passes.
+
+![Detailed analysis on one webcam frame, filters only](docs/example_screenshot_final.jpg)
 
 ## Experiment history
 
@@ -115,17 +177,28 @@ yolo detect predict model=weights/best.pt source=path/to/images conf=0.25
 ## Repo layout
 
 ```
-weights/best.pt        released model (train-8)
-splits/                file lists for train / val / held-out test
-src/convert.py         VOC XML to YOLO conversion and split
-results/train-8/       args, metrics, curves, confusion matrices, sample predictions
+weights/best.pt              released model (train-8, NEU-DET only)
+weights/real2_best.pt        train-real2 (fine-tuned with my webcam photos)
+weights/gate_best.pt         steel / not-steel classifier for the live app
+splits/                      file lists for train / val / held-out test
+src/convert.py               VOC XML to YOLO conversion and split
+forgeinspect_app.py          live webcam app
+detail_analysis.py           detailed analysis (model passes + image filters)
+detail_ui.py                 adds the detailed-analysis panel to the app
+run_detail.py                starts the app with detailed analysis
+gate_tools.py                gate helper (diag / shoot / train / use)
+tools/                       label_steel.py, prepare_steel_data.py, grab_photos.py, check_rejects.py
+results/train-8/             args, metrics, curves, confusion matrices, sample predictions
+results/train-real2/         args and curves of the fine-tune run
+docs/                        example images
 requirements.txt
 ```
 
 ## Next
 
+- Measure recall on labelled real steel photos before I change any confidence threshold.
+- Test the detailed analysis on labelled real-world images to get its precision and recall.
 - Rebuild the inspection dashboard (detection logs, defect distribution, severity, report export).
-- Collect labelled real-world steel images to test the domain gap properly.
 - Repeat training with several seeds to get a spread on the scores.
 
 ## Data and license

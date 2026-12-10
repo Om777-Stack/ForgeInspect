@@ -1,2 +1,3 @@
 ultralytics==8.4.116
 opencv-python>=4.8,<5
+customtkinter
