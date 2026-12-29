@@ -4,6 +4,21 @@ A YOLOv8 object detector for hot-rolled steel surface defects. It finds and labe
 
 This repo holds the training and evaluation pipeline, the trained weights, the exact data split and the results. It also holds a live webcam app and a detailed-analysis tool. A web dashboard around the model (inspection logs, defect analytics, PDF reports) is being rebuilt and is not part of this repo yet.
 
+## Quick start
+
+[![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/Om777-Stack/ForgeInspect/blob/main/demo.ipynb)
+
+Try it in the browser with the link above, or run it locally:
+
+```
+git clone https://github.com/Om777-Stack/ForgeInspect
+cd ForgeInspect
+pip install -r requirements.txt
+python predict.py path/to/steel_image.jpg
+```
+
+The boxed image is saved in `predictions/`. The model was trained on NEU-DET lab images and may miss defects in ordinary photos (see [Limitations](#limitations)).
+
 ![Validation predictions](results/train-8/val_batch0_pred.jpg)
 
 ## Results
@@ -67,14 +82,10 @@ Setup on Windows, the only system I tested:
 
 ```
 pip install -r requirements.txt
-mkdir runs\detect\train-real2\weights
-mkdir runs\classify\gate\weights
-copy weights\real2_best.pt runs\detect\train-real2\weights\best.pt
-copy weights\gate_best.pt runs\classify\gate\weights\best.pt
 python forgeinspect_app.py
 ```
 
-The app loads its weights from those two `runs\...` paths (`MODEL_PATH` and the path inside `PlateGate`), so the commands copy them there. Camera 1 is the USB webcam on my laptop. Pick yours in the camera dropdown.
+The app uses the weights in `weights/`. If you train your own, files under `runs/` take priority. Camera 1 is the USB webcam on my laptop. Pick yours in the camera dropdown.
 
 ## Real-photo fine-tune (train-real2)
 
@@ -181,6 +192,9 @@ weights/best.pt              released model (train-8, NEU-DET only)
 weights/real2_best.pt        train-real2 (fine-tuned with my webcam photos)
 weights/gate_best.pt         steel / not-steel classifier for the live app
 splits/                      file lists for train / val / held-out test
+predict.py                   run the released model on images
+demo.ipynb                   browser demo (Google Colab)
+tests/                       smoke tests
 src/convert.py               VOC XML to YOLO conversion and split
 forgeinspect_app.py          live webcam app
 detail_analysis.py           detailed analysis (model passes + image filters)

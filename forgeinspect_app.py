@@ -39,7 +39,17 @@ MODES = ["Capture", "Video", "Live"]
 MODE_DEFAULT = "Capture"
 MODE_FILE = "mode_choice.json"
 FRAME_W, FRAME_H = 640, 480
-MODEL_PATH = os.path.join("runs", "detect", "train-real2", "weights", "best.pt")
+HERE = os.path.dirname(os.path.abspath(__file__))
+
+
+def pick_weights(trained, shipped):
+    """Use a locally trained model if there is one, else the file in weights/."""
+    local = os.path.join(HERE, "runs", *trained.split("/"))
+    return local if os.path.exists(local) else os.path.join(HERE, "weights", shipped)
+
+
+MODEL_PATH = pick_weights("detect/train-real2/weights/best.pt", "real2_best.pt")
+GATE_PATH = pick_weights("classify/gate/weights/best.pt", "gate_best.pt")
 CONF = 0.20            # minimum confidence for a box (score is never shown)
 IMGSZ = 640
 REC_FPS = 15.0         # saved videos always play at real speed
@@ -209,8 +219,7 @@ class PlateGate:
     def update(self, frame):
         if self.model is None:
             from ultralytics import YOLO
-            here = os.path.dirname(os.path.abspath(__file__))
-            self.model = YOLO(os.path.join(here, "runs", "classify", "gate", "weights", "best.pt"))
+            self.model = YOLO(GATE_PATH)
         r = self.model.predict(frame, imgsz=224, verbose=False)[0]
         steel = r.names[r.probs.top1] == "steel"
         if steel == self.present:
@@ -1587,7 +1596,6 @@ class App(ctk.CTk):
 def main():
     if not os.path.exists(MODEL_PATH):
         print("Model not found:", MODEL_PATH)
-        print("Run this from D:\\project\\Model-train-Steel-defects")
         return
     if torch.cuda.is_available():
         gpu = torch.cuda.get_device_name(0).replace("NVIDIA ", "").replace("GeForce ", "").replace(" Laptop GPU", "")

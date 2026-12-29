@@ -62,7 +62,7 @@ def label_check(names):
 def diag():
     import forgeinspect_app as app
     from ultralytics import YOLO
-    model = YOLO("runs/detect/train-real2/weights/best.pt")
+    model = YOLO(app.MODEL_PATH)
     label_check(model.names)
     print("App: conf %.2f, largest box allowed %.0f%% of zone" % (app.CONF, app.MAX_BOX_FRAC * 100))
     for frame in frames("diag - SPACE to analyse"):

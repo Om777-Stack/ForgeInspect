@@ -31,3 +31,5 @@ camera_choice.json
 mode_choice.json
 inspection_zone.json
 report_meta.json
+predictions/
+uploads/
